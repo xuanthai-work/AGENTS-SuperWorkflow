@@ -21,3 +21,9 @@ Web chạy trên máy User, nối Claude (BA/QA) và Codex (Dev) qua `justdoit.m
 2. Vòng tự động theo trạng thái slot, nút Duyệt / Dừng, giới hạn vòng.
 3. Bảng theo dõi: bước hiện tại, file đã đổi, diff. Hiện % context nếu tìm được nguồn số liệu tin cậy.
 4. Hình ảnh hóa sinh động.
+
+## Phát hiện từ TASK-001 (cần xử lý ở chặng 2)
+
+- Gõ tự động khi CLI đang hiện hộp thoại thì Enter sẽ **chọn luôn mục mặc định** (đã xảy ra: chấp nhận "Trust this folder" của Codex). Chỉ được gõ khi chắc CLI đang ở khung chat; không chắc thì chờ User.
+- Enter sau khi gõ tự động **không phải lúc nào cũng gửi** trong Codex: một dòng gửi qua `/inject` nằm lại trong ô chat và bị gộp với lời nhắc sau. Nguyên nhân chưa rõ. Chặng 2 phải xác nhận lời nhắc đã được gửi (qua tín hiệu từ CLI), không chỉ dựa vào HTTP 204.
+- Gửi `/inject` từ shell trên Windows làm **hỏng dấu tiếng Việt** (`bằng mấy` thành `b?ng m?y`); gửi từ trình duyệt thì đúng. Chương trình điều phối phải tự gửi bằng UTF-8, không qua tham số dòng lệnh.

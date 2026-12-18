@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Agent_wf</title>
+    <link rel="stylesheet" href="/xterm.css">
+    <style>
+      :root { color-scheme: dark; font: 16px system-ui, sans-serif; }
+      body { margin: 0; background: #15171b; color: #e8eaed; }
+      main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; padding: 1rem; }
+      section { display: grid; grid-template-rows: auto minmax(12rem, 1fr) auto auto auto; gap: .5rem; min-width: 0; height: calc(100dvh - 2rem); }
+      h2 { margin: 0; font-size: 1rem; }
+      .terminal { overflow: hidden; background: #000; }
+      form { display: flex; gap: .5rem; }
+      input, button { font: inherit; padding: .4rem .6rem; }
+      input { min-width: 0; flex: 1; }
+      p { margin: 0; min-height: 1.25em; }
+      @media (max-width: 650px) {
+        main { grid-template-columns: minmax(0, 1fr); }
+        section { height: max(22rem, 48dvh); }
+      }
+    </style>
+    <script defer src="/xterm.js"></script>
+    <script defer src="/addon-fit.js"></script>
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <main aria-label="Terminal của các agent"></main>
+    <template>
+      <section>
+        <h2></h2>
+        <div class="terminal"></div>
+        <form>
+          <input type="text" placeholder="Nhập lời nhắc" required>
+          <button disabled>Gửi thử</button>
+        </form>
+        <p class="hook" role="status">Chưa nhận tín hiệu.</p>
+        <p class="status" role="status">Đang kết nối…</p>
+      </section>
+    </template>
+  </body>
+</html>

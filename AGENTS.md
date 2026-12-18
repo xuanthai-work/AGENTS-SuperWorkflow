@@ -12,7 +12,9 @@ Ví dụ kiểu dòng tốt:
 - Quyền truy cập chỉ đi qua <cơ chế>, nên UI và API đọc cùng một nguồn sự thật.
 -->
 
-- TODO: điền các quyết định kiến trúc đầu tiên của dự án (auth/quyền, nguồn dữ liệu, i18n, quy ước UI, bảo mật form công khai, v.v.).
+- Mỗi CLI dùng một PTY trong tiến trình server để tải lại trang vẫn giữ phiên tương tác.
+- Server chỉ nghe loopback và kiểm tra Host cùng Origin của WebSocket và POST để trang web bên ngoài không thể điều khiển terminal.
+- Claude dùng hook và Codex dùng `notify` để báo sự kiện cho server từ CLI.
 
 ## Chuẩn UI
 
