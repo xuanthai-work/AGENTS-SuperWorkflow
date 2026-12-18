@@ -10,7 +10,7 @@ if ((agent === 'claude' || agent === 'codex') && port) {
     }
   }
 
-  if (event === 'stop' || event === 'notification') {
+  if (event === 'stop' || event === 'notification' || event === 'prompt') {
     try {
       await fetch(`http://127.0.0.1:${port}/hook`, {
         method: 'POST',

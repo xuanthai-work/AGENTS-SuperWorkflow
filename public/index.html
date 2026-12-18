@@ -7,9 +7,15 @@
     <link rel="stylesheet" href="/xterm.css">
     <style>
       :root { color-scheme: dark; font: 16px system-ui, sans-serif; }
-      body { margin: 0; background: #15171b; color: #e8eaed; }
-      main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; padding: 1rem; }
-      section { display: grid; grid-template-rows: auto minmax(12rem, 1fr) auto auto auto; gap: .5rem; min-width: 0; height: calc(100dvh - 2rem); }
+      body { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; margin: 0; background: #15171b; color: #e8eaed; }
+      header { display: grid; gap: .4rem; padding: .65rem 1rem; border-bottom: 1px solid #3b4049; }
+      .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
+      #slot { overflow-wrap: anywhere; }
+      #auto-hint { font-size: .875rem; }
+      #warning { color: #ffcf80; }
+      #log { max-height: 3.75rem; overflow: auto; margin: 0; padding-inline-start: 1.4rem; font-size: .875rem; }
+      main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; padding: 1rem; overflow: auto; }
+      section { display: grid; grid-template-rows: auto minmax(5rem, 1fr) auto auto auto; gap: .5rem; min-width: 0; min-height: 0; }
       h2 { margin: 0; font-size: 1rem; }
       .terminal { overflow: hidden; background: #000; }
       form { display: flex; gap: .5rem; }
@@ -17,6 +23,7 @@
       input { min-width: 0; flex: 1; }
       p { margin: 0; min-height: 1.25em; }
       @media (max-width: 650px) {
+        body { display: block; height: auto; }
         main { grid-template-columns: minmax(0, 1fr); }
         section { height: max(22rem, 48dvh); }
       }
@@ -26,6 +33,23 @@
     <script defer src="/app.js"></script>
   </head>
   <body>
+    <header aria-label="Điều phối">
+      <div class="controls">
+        <strong id="slot" role="status">Đang đọc slot…</strong>
+        <label><input id="auto" type="checkbox" aria-describedby="auto-hint" disabled> Tự động</label>
+        <span id="auto-hint">Chỉ bật khi cả hai CLI đang ở khung chat</span>
+        <button id="approve" type="button" hidden></button>
+      </div>
+      <div>
+        <span id="warning" role="status"></span>
+        <button id="resend" type="button" hidden>Gửi lại</button>
+        <span id="control-status" role="status"></span>
+      </div>
+      <details>
+        <summary>Nhật ký điều phối</summary>
+        <ol id="log"></ol>
+      </details>
+    </header>
     <main aria-label="Terminal của các agent"></main>
     <template>
       <section>

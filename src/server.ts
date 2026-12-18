@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
+import { resolve } from 'node:path';
 import type { IPty } from 'node-pty';
 import { WebSocket, WebSocketServer } from 'ws';
 import { inject, port, spawnAgent, type Agent } from './pty.ts';
+import { controls, initialState, parseSlot, step, type HookEvent } from './orchestrator.ts';
 
-type Hook = { type: 'hook'; event: 'stop' | 'notification'; at: string };
+type Hook = { type: 'hook'; event: HookEvent; at: string };
 type Session = { terminal: IPty; clients: Set<WebSocket>; output: string };
 
 const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
@@ -12,6 +15,12 @@ const origins = new Set([...hosts].map((host) => `http://${host}`));
 const sessions = new Map<Agent, Session>();
 const hooks = new Map<Agent, Hook>();
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+const stateClients = new Set<WebSocket>();
+const controlPaths = new Set(['/approve', '/auto', '/resend']);
+const slotPath = resolve(process.cwd(), 'justdoit.md');
+const log: { at: number; message: string }[] = [];
+let orchestration = initialState();
+let published = '';
 
 const assets = new Map([
   ['/', ['public/index.html', 'text/html; charset=utf-8']],
@@ -26,11 +35,58 @@ function allowed({ headers: { host, origin } }: IncomingMessage): boolean {
   return host !== undefined && hosts.has(host) && (origin === undefined || origins.has(origin));
 }
 
+function readSlot() {
+  try {
+    return parseSlot(readFileSync(slotPath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function record(at: number, message: string): void {
+  log.push({ at, message });
+  if (log.length > 20) log.shift();
+}
+
+function publishState(): void {
+  const { slot, auto, terminals, attempt } = orchestration;
+  const payload = JSON.stringify({
+    slot, auto, terminals, awaiting: attempt && attempt.deadline !== null ? attempt.work.agent : null,
+    ...controls(orchestration), log,
+  });
+  if (payload === published) return;
+  published = payload;
+  broadcast(stateClients, payload);
+}
+
+function dispatch(event: Parameters<typeof step>[1]): void {
+  const result = step(orchestration, event);
+  orchestration = result.state;
+  for (const action of result.actions) {
+    if (action.type === 'warning') {
+      record(event.now, action.message);
+      continue;
+    }
+    try {
+      const session = sessions.get(action.agent);
+      if (!session) throw new Error('Terminal chưa kết nối.');
+      inject(session.terminal, action.text);
+      const label = action.agent === 'codex' ? 'Codex' : 'Claude';
+      const verb = event.type === 'resend' ? 'Gửi lại' : 'Gửi';
+      record(event.now, `${verb} lời nhắc cho ${label}.`);
+    } catch (error) {
+      console.error(action.agent, error);
+      dispatch({ type: 'injectFailed', now: event.now });
+    }
+  }
+  publishState();
+}
+
 function isAgent(value: unknown): value is Agent {
   return value === 'claude' || value === 'codex';
 }
 
-function parseObject(text: string): Record<string, unknown> {
+function parseObject(text: string): Record<string, unknown> | null {
   try {
     const value: unknown = JSON.parse(text);
     if (value && typeof value === 'object' && !Array.isArray(value)) {
@@ -39,26 +95,25 @@ function parseObject(text: string): Record<string, unknown> {
   } catch {
     // Invalid JSON has no usable fields.
   }
-  return {};
+  return null;
 }
 
-async function readBody(request: IncomingMessage): Promise<Record<string, unknown>> {
+async function readBody(request: IncomingMessage): Promise<Record<string, unknown> | null> {
   const chunks: Buffer[] = [];
   let length = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     length += chunk.length;
     if (length > 64 * 1024) {
       request.resume();
-      return {};
+      return null;
     }
     chunks.push(chunk);
   }
   return parseObject(Buffer.concat(chunks).toString('utf8'));
 }
 
-function broadcast(session: Session, message: Hook | { type: 'output'; data: string }): void {
-  const payload = JSON.stringify(message);
-  for (const client of session.clients) {
+function broadcast(clients: Set<WebSocket>, payload: string): void {
+  for (const client of clients) {
     if (client.readyState !== WebSocket.OPEN) continue;
     if (client.bufferedAmount > 1024 * 1024) client.terminate();
     else client.send(payload);
@@ -75,12 +130,15 @@ function getSession(agent: Agent): Session {
   terminal.onData((data) => {
     // shortcut: replay the last 256 Ki UTF-16 units, use a terminal snapshot for exact redraws.
     session.output = (session.output + data).slice(-256 * 1024);
-    broadcast(session, { type: 'output', data });
+    broadcast(session.clients, JSON.stringify({ type: 'output', data }));
   });
   terminal.onExit(() => {
     sessions.delete(agent);
+    if (orchestration.auto) record(Date.now(), 'Tắt Tự động vì một CLI đã thoát.');
+    dispatch({ type: 'terminal', agent, open: false, now: Date.now() });
     for (const client of session.clients) client.close(1000, 'CLI đã thoát');
   });
+  dispatch({ type: 'terminal', agent, open: true, now: Date.now(), slot: readSlot() });
   return session;
 }
 
@@ -95,9 +153,34 @@ const server = createServer(async (request, response) => {
   try {
     if (request.method === 'POST') {
       if (!allowed(request)) return send(403, 'Host hoặc Origin không được phép.');
-      if (request.url !== '/inject' && request.url !== '/hook') return send(404);
+      const path = request.url ?? '';
+      if (controlPaths.has(path)) {
+        if (!request.headers.origin) return send(403, 'Cần Origin của trang điều khiển.');
+        const body = await readBody(request);
+        if (!body) return send(400, 'Cần nội dung JSON hợp lệ.');
+        const slot = readSlot();
+        const now = Date.now();
+        if (path === '/approve') {
+          if (typeof body.task !== 'string') return send(400, 'Task không hợp lệ.');
+          if (body.task !== slot?.task) return send(409, 'Task trong slot đã thay đổi.');
+          if (controls({ ...orchestration, slot }).approve) record(now, `Duyệt ${body.task}.`);
+          dispatch({ type: 'approve', task: body.task, now, slot });
+        } else if (path === '/auto') {
+          if (typeof body.on !== 'boolean') return send(400, 'Trạng thái Tự động không hợp lệ.');
+          if (body.on !== orchestration.auto) record(now, body.on ? 'Bật Tự động.' : 'Tắt Tự động.');
+          dispatch({ type: 'auto', on: body.on, now, slot });
+        } else {
+          if (Object.keys(body).length !== 0) return send(400, 'Nội dung Gửi lại phải là {}.');
+          if (!controls({ ...orchestration, slot }).canResend) return send(409, 'Chưa thể gửi lại lời nhắc.');
+          dispatch({ type: 'resend', now, slot });
+        }
+        return send(204);
+      }
+      if (path !== '/inject' && path !== '/hook') return send(404);
 
-      const { agent, text, event } = await readBody(request);
+      const body = await readBody(request);
+      if (!body) return send(400, 'Cần nội dung JSON hợp lệ.');
+      const { agent, text, event } = body;
       if (!isAgent(agent)) return send(400, 'Agent không hợp lệ.');
       const session = sessions.get(agent);
       if (request.url === '/inject') {
@@ -108,12 +191,17 @@ const server = createServer(async (request, response) => {
         } catch (error) {
           return send(409, error instanceof Error ? error.message : 'Không gửi được dòng.');
         }
+        dispatch({ type: 'manual', agent, now: Date.now() });
       } else {
-        if (event !== 'stop' && event !== 'notification') return send(400, 'Sự kiện không hợp lệ.');
-        const hook: Hook = { type: 'hook', event, at: new Date().toISOString() };
+        if (event !== 'stop' && event !== 'notification' && event !== 'prompt') {
+          return send(400, 'Sự kiện không hợp lệ.');
+        }
+        const now = Date.now();
+        const hook: Hook = { type: 'hook', event, at: new Date(now).toISOString() };
         hooks.set(agent, hook);
         console.log(hook.at, agent, event);
-        if (session) broadcast(session, hook);
+        if (session) broadcast(session.clients, JSON.stringify(hook));
+        dispatch({ type: 'hook', agent, event, now, slot: readSlot() });
       }
       return send(204);
     }
@@ -132,6 +220,16 @@ const server = createServer(async (request, response) => {
 server.on('upgrade', (request, socket, head) => {
   if (!allowed(request)) {
     socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    return;
+  }
+
+  if (request.url === '/state') {
+    wss.handleUpgrade(request, socket, head, (client) => {
+      stateClients.add(client);
+      client.on('error', (error) => console.error(error));
+      client.on('close', () => stateClients.delete(client));
+      client.send(published);
+    });
     return;
   }
 
@@ -155,6 +253,7 @@ server.on('upgrade', (request, socket, head) => {
       client.on('message', (data) => {
         if (sessions.get(agent) !== session) return;
         const message = parseObject(data.toString());
+        if (!message) return;
         try {
           if (message.type === 'input' && typeof message.data === 'string') {
             terminal.write(message.data);
@@ -174,4 +273,10 @@ server.on('upgrade', (request, socket, head) => {
   });
 });
 
+function pollSlot(): void {
+  dispatch({ type: 'tick', now: Date.now(), slot: readSlot() });
+}
+
+pollSlot();
+setInterval(pollSlot, 1000);
 server.listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${port}`));

@@ -15,6 +15,7 @@ Ví dụ kiểu dòng tốt:
 - Mỗi CLI dùng một PTY trong tiến trình server để tải lại trang vẫn giữ phiên tương tác.
 - Server chỉ nghe loopback và kiểm tra Host cùng Origin của WebSocket và POST để trang web bên ngoài không thể điều khiển terminal.
 - Claude dùng hook và Codex dùng `notify` để báo sự kiện cho server từ CLI.
+- Chỉ chương trình điều phối chuyển lời giữa hai AI. Chương trình chỉ đọc slot để quyết định lúc chuyển lời và không ghi vào slot.
 
 ## Chuẩn UI
 
