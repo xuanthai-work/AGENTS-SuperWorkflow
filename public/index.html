@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Agent_wf</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/xterm.css">
     <style>
       :root { color-scheme: dark; font: 16px system-ui, sans-serif; }
@@ -41,6 +42,8 @@
         <button id="approve" type="button" hidden></button>
       </div>
       <div>
+        <span id="waiting" role="status"></span>
+        <button id="idle" type="button" hidden></button>
         <span id="warning" role="status"></span>
         <button id="resend" type="button" hidden>Gửi lại</button>
         <span id="control-status" role="status"></span>

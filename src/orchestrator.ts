@@ -30,7 +30,7 @@ type Event = { now: number; slot?: Slot | null } & (
   | { type: 'approve'; task: string }
   | { type: 'auto'; on: boolean }
   | { type: 'terminal'; agent: Agent; open: boolean }
-  | { type: 'manual'; agent: Agent }
+  | { type: 'manual' | 'idle'; agent: Agent }
   | { type: 'hook'; agent: Agent; event: HookEvent }
 );
 
@@ -68,6 +68,9 @@ export function controls(state: State) {
     ? (work.agent === 'codex' ? 'Duyệt & giao Codex' : 'Duyệt & giao nghiệm thu')
     : null;
   const retry = !!work && attempt?.work.key === work.key && attempt.deadline === null;
+  const terminal = work && state.terminals[work.agent];
+  const waiting = work && approved && state.auto && terminal?.open && terminal.busy &&
+    !state.sent.has(work.key) && (!attempt || attempt.deadline === null) ? work.agent : null;
   let warning = null;
   if (slot?.task && slot.status === 'FAILED') {
     warning = 'Task FAILED, cần User kiểm tra.';
@@ -78,7 +81,7 @@ export function controls(state: State) {
     warning = `${label} chưa nhận lời nhắc, kiểm tra khung terminal`;
   }
   return {
-    approve, approved, warning, retry,
+    approve, approved, warning, retry, waiting,
     canResend: retry && state.auto && !!work && state.terminals[work.agent].open,
   };
 }
@@ -108,7 +111,8 @@ export function step(state: State, event: Event): { state: State; actions: Actio
       }
       break;
     case 'manual':
-      setTerminal(event.agent, { ...next.terminals[event.agent], busy: true });
+    case 'idle':
+      setTerminal(event.agent, { ...next.terminals[event.agent], busy: event.type === 'manual' });
       break;
     case 'hook':
       if (event.event === 'notification' || !next.terminals[event.agent].open) break;

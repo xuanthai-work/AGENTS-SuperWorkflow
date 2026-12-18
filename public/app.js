@@ -4,6 +4,8 @@ const slot = document.querySelector('#slot');
 const auto = document.querySelector('#auto');
 const approve = document.querySelector('#approve');
 const resend = document.querySelector('#resend');
+const waiting = document.querySelector('#waiting');
+const idle = document.querySelector('#idle');
 const warning = document.querySelector('#warning');
 const controlStatus = document.querySelector('#control-status');
 const log = document.querySelector('#log');
@@ -34,6 +36,13 @@ function renderControls() {
   approve.disabled = posting;
   resend.hidden = !state?.retry;
   resend.disabled = posting || !state?.canResend;
+  const agent = state?.waiting;
+  const label = agent === 'codex' ? 'Codex' : 'Claude';
+  const waitingText = agent ? `Đang chờ ${label} xong lượt.` : '';
+  if (waiting.textContent !== waitingText) waiting.textContent = waitingText;
+  idle.textContent = agent ? `Coi ${label} đã rảnh` : '';
+  idle.hidden = !agent;
+  idle.disabled = posting || !agent;
 }
 
 const stateSocket = connect('/state');
@@ -69,6 +78,7 @@ async function postControl(path, body) {
 auto.addEventListener('change', () => postControl('/auto', { on: auto.checked }));
 approve.addEventListener('click', () => postControl('/approve', { task: state.slot.task }));
 resend.addEventListener('click', () => postControl('/resend', {}));
+idle.addEventListener('click', () => postControl('/idle', { agent: state.waiting }));
 
 for (const [agent, label] of [['claude', 'Claude'], ['codex', 'Codex']]) {
   const panel = template.content.firstElementChild.cloneNode(true);

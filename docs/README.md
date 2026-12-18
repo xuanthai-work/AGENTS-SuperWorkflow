@@ -8,3 +8,4 @@ Tài liệu dự án. Task đã nghiệm thu PASS được lưu trong `tasks/`.
 | :------ | :------- | :--- | :------ | :--- |
 | TASK-001 | Thử nghiệm hai terminal trong trình duyệt | 2026-12-18 | **PASS** | [link](tasks/task-001-spike-embedded-terminals.md) |
 | TASK-002 | Vòng chuyển tiếp tự động | 2026-12-18 | **PASS** | [link](tasks/task-002-auto-relay-loop.md) |
+| TASK-003 | Gỡ kẹt khi chờ agent và favicon | 2026-12-18 | **PASS** | [link](tasks/task-003-unstick-and-favicon.md) |

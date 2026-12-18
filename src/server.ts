@@ -16,7 +16,7 @@ const sessions = new Map<Agent, Session>();
 const hooks = new Map<Agent, Hook>();
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 const stateClients = new Set<WebSocket>();
-const controlPaths = new Set(['/approve', '/auto', '/resend']);
+const controlPaths = new Set(['/approve', '/auto', '/resend', '/idle']);
 const slotPath = resolve(process.cwd(), 'justdoit.md');
 const log: { at: number; message: string }[] = [];
 let orchestration = initialState();
@@ -26,6 +26,7 @@ const assets = new Map([
   ['/', ['public/index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['public/index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['public/app.js', 'text/javascript; charset=utf-8']],
+  ['/favicon.svg', ['public/favicon.svg', 'image/svg+xml']],
   ['/xterm.css', ['node_modules/@xterm/xterm/css/xterm.css', 'text/css']],
   ['/xterm.js', ['node_modules/@xterm/xterm/lib/xterm.js', 'text/javascript']],
   ['/addon-fit.js', ['node_modules/@xterm/addon-fit/lib/addon-fit.js', 'text/javascript']],
@@ -169,6 +170,12 @@ const server = createServer(async (request, response) => {
           if (typeof body.on !== 'boolean') return send(400, 'Trạng thái Tự động không hợp lệ.');
           if (body.on !== orchestration.auto) record(now, body.on ? 'Bật Tự động.' : 'Tắt Tự động.');
           dispatch({ type: 'auto', on: body.on, now, slot });
+        } else if (path === '/idle') {
+          const { agent } = body;
+          if (!isAgent(agent)) return send(400, 'Agent không hợp lệ.');
+          if (controls({ ...orchestration, slot }).waiting !== agent) return send(409, 'Không chờ agent này.');
+          record(now, `User coi ${agent === 'codex' ? 'Codex' : 'Claude'} đã rảnh.`);
+          dispatch({ type: 'idle', agent, now, slot });
         } else {
           if (Object.keys(body).length !== 0) return send(400, 'Nội dung Gửi lại phải là {}.');
           if (!controls({ ...orchestration, slot }).canResend) return send(409, 'Chưa thể gửi lại lời nhắc.');

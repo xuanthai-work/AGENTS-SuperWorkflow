@@ -91,6 +91,38 @@ test('busy waits through notification, then sends on stop', () => {
   assert.equal(stopped.actions[0]?.type, 'inject');
 });
 
+for (const [slot, agent, prompt] of [[approved, 'codex', codex], [done, 'claude', claude]] as const) {
+  test(`waits for busy ${agent} only when unsent work can be queued`, () => {
+    const { state } = step(ready(), { type: 'manual', agent, now: 0, slot });
+    assert.equal(controls(state).waiting, agent);
+    assert.equal(controls({ ...state, auto: false }).waiting, null);
+    assert.equal(controls({ ...state, approved: new Set() }).waiting, null);
+    assert.equal(controls({ ...state, slot: null }).waiting, null);
+    const terminals = { ...state.terminals, [agent]: { open: false, busy: true } };
+    assert.equal(controls({ ...state, terminals }).waiting, null);
+
+    const sent = step(ready(), { type: 'tick', now: 0, slot });
+    const { attempt } = sent.state;
+    assert.ok(attempt);
+    assert.equal(controls(sent.state).waiting, null);
+    assert.equal(controls({ ...sent.state, attempt: null }).waiting, null);
+    assert.equal(controls({ ...state, attempt }).waiting, null);
+    assert.equal(controls({ ...state, attempt: { ...attempt, deadline: null } }).waiting, agent);
+  });
+
+  test(`marking ${agent} idle sends the queued prompt once`, () => {
+    const { state } = step(ready(), { type: 'manual', agent, now: 0, slot });
+    const late = step(state, { type: 'tick', now: 600_000 });
+    assert.deepEqual(late.actions, []);
+    assert.equal(controls(late.state).waiting, agent);
+
+    const idle = step(late.state, { type: 'idle', agent, now: 600_001 });
+    assert.deepEqual(idle.actions.filter((action) => action.type === 'inject').map(({ key, ...action }) => action), [prompt]);
+    assert.equal(controls(idle.state).waiting, null);
+    assert.deepEqual(step(idle.state, { type: 'idle', agent, now: 600_002 }).actions, []);
+  });
+}
+
 for (const [slot, timeout] of [[done, 15_000], [approved, 120_000]] as const) {
   test(`${slot.status} times out at ${timeout}ms and retries only by request`, () => {
     const first = step(ready(), { type: 'tick', slot, now: 0 });
