@@ -106,7 +106,10 @@ Chạy bằng Bash, `run_in_background: true`, hai file kết quả nằm trong 
 codex exec --sandbox workspace-write -o "<scratchpad>/codex-last.txt" "Đọc DEV.md và justdoit.md rồi làm task." < /dev/null > "<scratchpad>/codex-log.txt" 2>&1
 ```
 
-- Lượt sửa sau QA FAIL: cùng lệnh, lời nhắc là `"Đọc DEV.md và justdoit.md, sửa theo mục Yêu cầu sửa mới nhất."`
+- **Giữ phiên Codex.** Id phiên nằm ở dòng `session id:` trong log; lưu vào bộ nhớ của Claude (`codex-session.md`). Đã có id thì gọi tiếp phiên đó, cho cả task mới lẫn lượt sửa: `codex exec --sandbox workspace-write resume <id> -o ... "..." < /dev/null`.
+- Lượt sửa sau QA FAIL: lời nhắc là `"Đọc DEV.md và justdoit.md, sửa theo mục Yêu cầu sửa mới nhất."`
+- **Quản context.** Sau mỗi lượt, lấy sự kiện `token_count` cuối trong `~/.codex/sessions/*/*/*/*<id>.jsonl`: context = `last_token_usage.input_tokens` / `model_context_window`. Ghi số % vào báo cáo cho User. Từ 30% trở lên thì task **mới** mở phiên mới (bỏ id cũ); lượt sửa của task đang làm vẫn giữ phiên.
+- `resume` lỗi (không tìm thấy phiên) thì mở phiên mới và báo User.
 - Lệnh kết thúc: đọc `codex-last.txt` và `Status` của slot. Chỉ mở phần cuối `codex-log.txt` khi có gì bất thường, không đổ cả log vào context.
   - `DONE`: nghiệm thu ngay theo mục 5, không chờ User nhắc.
   - `FAILED`: phân tích blocker, báo User.
