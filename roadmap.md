@@ -22,6 +22,10 @@ Web chạy trên máy User, nối Claude (BA/QA) và Codex (Dev) qua `justdoit.m
 3. Bảng theo dõi: bước hiện tại, file đã đổi, diff. Hiện % context nếu tìm được nguồn số liệu tin cậy.
 4. Hình ảnh hóa sinh động.
 
+## Đổi hướng (2026-12-19)
+
+User thấy web khó dùng hơn CLI và chỉ cần giao việc rồi nhận kết quả. Bỏ hướng web: Claude trong terminal tự gọi `codex exec` (`CLAUDE.md` mục 4b). Code web (TASK-001..004) giữ lại, không phát triển tiếp; các chặng trên không còn hiệu lực.
+
 ## Phát hiện từ TASK-001 (cần xử lý ở chặng 2)
 
 - Gõ tự động khi CLI đang hiện hộp thoại thì Enter sẽ **chọn luôn mục mặc định** (đã xảy ra: chấp nhận "Trust this folder" của Codex). Chỉ được gõ khi chắc CLI đang ở khung chat; không chắc thì chờ User.

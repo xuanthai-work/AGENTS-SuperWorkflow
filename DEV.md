@@ -10,7 +10,9 @@ Phân vai:
 
 - **Dev**: viết code ứng dụng.
 - **Claude**: Business Analyst (BA) + QA / Technical Auditor. Claude soạn task và nghiệm thu, không viết code ứng dụng.
-- **User**: Product owner, đưa yêu cầu, duyệt task và báo dev khi có việc.
+- **User**: Product owner, đưa yêu cầu, duyệt task.
+
+Claude gọi Dev bằng `codex exec` (không tương tác): không ai trả lời giữa chừng. Cần hỏi thì làm theo mục Blocker. Câu trả lời cuối cùng là báo cáo gửi Claude.
 
 Kiến trúc và các quyết định kỹ thuật nằm trong `AGENTS.md` (bắt buộc tuân thủ). Bối cảnh sản phẩm nằm trong `PRODUCT.md` (nếu có).
 

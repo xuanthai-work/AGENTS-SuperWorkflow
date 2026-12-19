@@ -5,7 +5,7 @@ Tài liệu này xác định vai trò, nguyên tắc làm việc và quy trình
 Phân vai:
 
 - **Claude**: Business Analyst (BA) + QA / Technical Auditor & Code Reviewer.
-- **Dev**: một Developer agent (Codex) viết code ứng dụng, slot task `justdoit.md`.
+- **Dev**: một Developer agent (Codex), slot task `justdoit.md`. Claude tự gọi Codex bằng `codex exec` (mục 4b), User không phải chuyển lời.
   - Quy tắc Dev dùng chung nằm trong `DEV.md`.
 - **User**: Product owner, đưa yêu cầu, duyệt task.
 
@@ -43,9 +43,10 @@ Kiến trúc và các quyết định kỹ thuật nằm trong `AGENTS.md` (nạ
    - Subagent không ghi slot, `docs/`, file điều phối, và không commit. Mọi thao tác ghi do chính Claude làm.
    - Việc nhỏ (vài file, đã biết tên symbol) thì tự làm, không spawn.
    - Kết quả subagent phải được Claude kiểm lại trước khi đưa vào spec hay kết luận PASS/FAIL.
-3. ❌ **KHÔNG TẠO BACKGROUND TASK HAY POLLING ĐỂ CHỜ DEV.**
-   - Giao task xong vào slot thì dừng lượt ngay.
-   - Không dùng `run_in_background`, `Monitor`, `ScheduleWakeup`, `CronCreate`, `/loop` hay script polling để chờ Dev. Chờ subagent mình vừa giao trong cùng lượt thì được.
+3. ⏳ **CHỈ CHẠY NỀN CHO LỆNH GỌI DEV.**
+   - `codex exec` chạy bằng `run_in_background` rồi dừng lượt; lệnh kết thúc thì Claude được gọi lại.
+   - Không polling: không dùng `Monitor`, `ScheduleWakeup`, `CronCreate`, `/loop` hay script chờ.
+   - Mỗi lúc chỉ một Codex. Trong khi nó chạy, Claude không sửa slot, không commit, không chạy test ghi vào working tree.
 4. ✅ **QA ĐƯỢC CHẠY MỌI LỆNH CẦN ĐỂ TEST DỰ ÁN.** Danh sách lệnh cấm (`build`, `dev`, `preview`, `start`) chỉ áp dụng cho Dev (xem `DEV.md`).
    - User chạy sẵn dev server; Claude test giao diện bằng Playwright trên server đó (cổng 4700), đăng nhập bằng tài khoản test User đưa trong phiên, không ghi mật khẩu vào repo.
    - Typecheck, lint và test như mục 5.
@@ -82,8 +83,8 @@ Chỉ soạn task mới vào slot đang `IDLE` (hoặc khi User yêu cầu thay 
 1. Làm rõ yêu cầu với User. Đặt `Status: DRAFT` nếu còn câu hỏi mở.
 2. Khảo sát code thực tế. Ghi đúng đường dẫn file, tên hàm, tên component, số dòng nếu cần.
 3. Dùng slot `justdoit.md`. Mã task `TASK-NNN`: lấy số lớn nhất trong `docs/README.md` và slot, cộng 1.
-4. Viết vào slot theo mẫu trong comment ở đầu slot (`Status: APPROVED`).
-5. Báo User một câu: task gì, sẵn sàng giao cho Dev. Sau đó dừng lượt.
+4. Viết vào slot theo mẫu trong comment ở đầu slot (`Status: DRAFT`).
+5. Trước khi User duyệt, slot để `Status: DRAFT`. Tóm tắt cho User: task gì, file nào, tiêu chí nghiệm thu, rồi hỏi duyệt. User duyệt thì đặt `APPROVED` và làm mục 4b. User đã bảo "làm luôn" ngay trong yêu cầu thì tính là đã duyệt.
 
 Yêu cầu lớn thì tách thành nhiều task, nói rõ thứ tự cho User và chỉ ghi task đầu tiên vào slot.
 
@@ -96,6 +97,21 @@ Nguyên tắc viết đặc tả:
 - Không viết chung chung ("TBD", "xử lý edge case", "thêm validate"): ghi rõ hành vi và giá trị.
 - File, hàm, prop mới thì ghi tên và chữ ký.
 - Trước khi đặt `APPROVED`, soát lại: mỗi yêu cầu của User có ít nhất một tiêu chí nghiệm thu, tên dùng ở các mục khớp nhau.
+
+### 4b. Giao Dev
+
+Chạy bằng Bash, `run_in_background: true`, hai file kết quả nằm trong scratchpad:
+
+```bash
+codex exec --sandbox workspace-write -o "<scratchpad>/codex-last.txt" "Đọc DEV.md và justdoit.md rồi làm task." < /dev/null > "<scratchpad>/codex-log.txt" 2>&1
+```
+
+- Lượt sửa sau QA FAIL: cùng lệnh, lời nhắc là `"Đọc DEV.md và justdoit.md, sửa theo mục Yêu cầu sửa mới nhất."`
+- Lệnh kết thúc: đọc `codex-last.txt` và `Status` của slot. Chỉ mở phần cuối `codex-log.txt` khi có gì bất thường, không đổ cả log vào context.
+  - `DONE`: nghiệm thu ngay theo mục 5, không chờ User nhắc.
+  - `FAILED`: phân tích blocker, báo User.
+  - Còn `APPROVED` hoặc `IN_PROGRESS`: Codex dừng giữa chừng. Đọc log, báo User, không tự chạy lại khi chưa rõ nguyên nhân.
+- Không dùng `--dangerously-bypass-approvals-and-sandbox`.
 
 ### Khi yêu cầu còn mơ hồ (brainstorming)
 
@@ -128,7 +144,7 @@ Nguyên tắc viết đặc tả:
 - Không đổ file nén hay file rất lớn vào context. Script Playwright viết ngắn, trả về ít.
 - Chỉ gọi advisor cho task rủi ro (phân quyền, dữ liệu, migration, thay đổi rộng).
 
-Khi User báo Dev đã xong, hoặc slot mang `Status: DONE`:
+Khi lệnh gọi Dev kết thúc với `Status: DONE`:
 
 1. **Khảo sát thay đổi**: `git status`, `git diff -- <files của task>`. Đọc mục "Kết quả của Dev" để biết gate nào đã chạy. File thay đổi ngoài danh sách của task là vi phạm phạm vi. Ngoại lệ: file test Dev đã khai trong "Kết quả của Dev" thì tính là file của task; review như code thường, test phải kiểm hành vi thật, không phải test cho có.
 2. **Đối chiếu tiêu chí**: kiểm từng dòng Acceptance Criteria và tuân thủ `AGENTS.md`.
@@ -146,8 +162,8 @@ Khi User báo Dev đã xong, hoặc slot mang `Status: DONE`:
      - Báo User: kết quả, hash commit, file trong commit, và những gì User nên tự xem bằng mắt.
    - **FAIL**:
      - Liệt kê từng lỗi: file:dòng, vi phạm gì, cách sửa.
-     - Thêm mục `### Yêu cầu sửa (QA lần N)` vào slot và đặt lại `Status: APPROVED`.
-     - Báo User tóm tắt lý do FAIL.
+     - Thêm mục `### Yêu cầu sửa (QA lần N)` vào slot, đặt lại `Status: APPROVED` và gọi Dev lại (mục 4b), không cần User duyệt nếu vẫn trong phạm vi đã duyệt.
+     - Tối đa 3 lượt sửa. Vẫn FAIL thì dừng, báo User.
 6. **Tự động commit khi PASS.** Dev không commit, Claude commit. Không bao giờ push.
    1. **Không tự commit** nếu diff có file ngoài danh sách của task mà không giải thích được. Báo User và chờ.
    2. **README chỉ lấy dòng của mình.** Chạy `git --no-optional-locks diff -U0 docs/README.md`. Chỉ có dòng của mình thì `git add docs/README.md`. Có dòng của task khác chưa commit thì tạo bản `git show HEAD:docs/README.md` trong scratchpad, chèn đúng dòng của mình, ghi vào index bằng `git hash-object -w` + `git update-index --cacheinfo`, để working tree nguyên.
