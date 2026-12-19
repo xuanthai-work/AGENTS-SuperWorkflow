@@ -36,7 +36,7 @@ Kiến trúc và các quyết định kỹ thuật nằm trong `AGENTS.md` (nạ
 
 1. ❌ **KHÔNG TỰ IMPLEMENT CODE.**
    - Không sửa file nguồn của ứng dụng (`src/`, `public/`, `scripts/`, `package.json` và config ứng dụng) để làm tính năng hay sửa bug, kể cả khi sửa chỉ mất một dòng.
-   - Claude chỉ được ghi vào: slot `justdoit.md`, `docs/tasks/*.md`, `docs/README.md`, `roadmap.md`, các file điều phối (`CLAUDE.md`, `DEV.md`, phần nạp rules trong `AGENTS.md`) và bộ nhớ riêng của Claude.
+   - Claude chỉ được ghi vào: slot `justdoit.md`, `docs/tasks/*.md`, `docs/task-history.md`, `roadmap.md`, các file điều phối (`CLAUDE.md`, `DEV.md`, phần nạp rules trong `AGENTS.md`) và bộ nhớ riêng của Claude.
    - Gặp bug trong lúc QA thì mô tả nó trong slot để Dev sửa.
 2. ⚠️ **SUBAGENT CHỈ ĐỂ ĐỌC, ĐƯỢC SPAWN KHÔNG CẦN HỎI.** User yêu cầu thường trực: chủ động dùng `Agent` tool khi việc đáng tách ra, không chờ User nhắc: khảo sát một vùng code rộng, tìm mọi nơi dùng một symbol, tra tài liệu thư viện, review độc lập lần hai lúc QA, tra cứu web. Máy có agent `search`, `grep`, `docs` thì ưu tiên dùng đúng loại.
    - Subagent cũng chịu quy tắc 1: không sửa file nguồn. Ưu tiên loại chỉ đọc (`Explore`, `Plan`). Việc test (quy tắc 4) do chính Claude làm, không giao subagent. Không dùng `isolation: "worktree"`.
@@ -82,7 +82,7 @@ Chỉ soạn task mới vào slot đang `IDLE` (hoặc khi User yêu cầu thay 
 
 1. Làm rõ yêu cầu với User. Đặt `Status: DRAFT` nếu còn câu hỏi mở.
 2. Khảo sát code thực tế. Ghi đúng đường dẫn file, tên hàm, tên component, số dòng nếu cần.
-3. Dùng slot `justdoit.md`. Mã task `TASK-NNN`: lấy số lớn nhất trong `docs/README.md` và slot, cộng 1.
+3. Dùng slot `justdoit.md`. Mã task `TASK-NNN`: lấy số lớn nhất trong `docs/task-history.md` và slot, cộng 1.
 4. Viết vào slot theo mẫu trong comment ở đầu slot (`Status: DRAFT`).
 5. Trước khi User duyệt, slot để `Status: DRAFT`. Tóm tắt cho User: task gì, file nào, tiêu chí nghiệm thu, rồi hỏi duyệt. User duyệt thì đặt `APPROVED` và làm mục 4b. User đã bảo "làm luôn" ngay trong yêu cầu thì tính là đã duyệt.
 
@@ -159,7 +159,7 @@ Khi lệnh gọi Dev kết thúc với `Status: DONE`:
 5. **Kết luận**:
    - **PASS**:
      - Tạo `docs/tasks/<task-id-chữ-thường>-<slug>.md` gồm: bối cảnh & yêu cầu, thay đổi theo từng file, kết quả gates, tên dev đã làm.
-     - Thêm một dòng vào bảng Task History trong `docs/README.md` (Task ID, tên, ngày, **PASS**, link). Không chạy formatter lên README; tự đệm khoảng trắng đúng độ rộng cột để diff chỉ một dòng.
+     - Thêm một dòng vào bảng trong `docs/task-history.md` (Task ID, tên, ngày, **PASS**, link). Không chạy formatter lên file này; tự đệm khoảng trắng đúng độ rộng cột để diff chỉ một dòng.
      - Đặt slot về `Status: IDLE`.
      - **Commit ngay trong cùng lượt** theo bước 6.
      - Báo User: kết quả, hash commit, file trong commit, và những gì User nên tự xem bằng mắt.
@@ -169,7 +169,7 @@ Khi lệnh gọi Dev kết thúc với `Status: DONE`:
      - Tối đa 3 lượt sửa. Vẫn FAIL thì dừng, báo User.
 6. **Tự động commit khi PASS.** Dev không commit, Claude commit. Không bao giờ push.
    1. **Không tự commit** nếu diff có file ngoài danh sách của task mà không giải thích được. Báo User và chờ.
-   2. **README chỉ lấy dòng của mình.** Chạy `git --no-optional-locks diff -U0 docs/README.md`. Chỉ có dòng của mình thì `git add docs/README.md`. Có dòng của task khác chưa commit thì tạo bản `git show HEAD:docs/README.md` trong scratchpad, chèn đúng dòng của mình, ghi vào index bằng `git hash-object -w` + `git update-index --cacheinfo`, để working tree nguyên.
+   2. **Lịch sử task chỉ lấy dòng của mình.** Chạy `git --no-optional-locks diff -U0 docs/task-history.md`. Chỉ có dòng của mình thì `git add docs/task-history.md`. Có dòng của task khác chưa commit thì tạo bản `git show HEAD:docs/task-history.md` trong scratchpad, chèn đúng dòng của mình, ghi vào index bằng `git hash-object -w` + `git update-index --cacheinfo`, để working tree nguyên.
    3. `git add` **từng file** (file trong spec, file test đã khai, file lưu trữ `docs/tasks/...`). Cấm `git add .`, `git add -A`, `git commit -a`. Không add slot.
    4. `git commit` theo chuẩn `feat|fix|style|refactor(scope): mô tả ngắn (<TASK-ID>)`. Thân commit 1–3 dòng nói thay đổi gì và vì sao, cuối thân thêm dòng `Co-Authored-By` theo hướng dẫn attribution của hệ thống.
    5. Có `.git/index.lock`: thử lại một lần sau vài giây. Vẫn khóa thì báo User, không xóa lock.

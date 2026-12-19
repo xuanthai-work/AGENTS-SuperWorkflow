@@ -1,8 +1,6 @@
-# Documentation — Agent_wf
+# Lịch sử task
 
-Tài liệu dự án. Task đã nghiệm thu PASS được lưu trong `tasks/`.
-
-## Task History
+Task đã nghiệm thu PASS. Chi tiết từng task nằm trong `tasks/`.
 
 | Task ID | Tên task | Ngày | Kết quả | Link |
 | :------ | :------- | :--- | :------ | :--- |

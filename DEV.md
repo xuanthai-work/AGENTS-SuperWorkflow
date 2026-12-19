@@ -43,7 +43,7 @@ Kiến trúc và các quyết định kỹ thuật nằm trong `AGENTS.md` (bắ
 5. ✅ **TUÂN THỦ `AGENTS.md`.**
 6. ❌ **KHÔNG CHẠY LỆNH CẤM.** `build`, `dev`, `preview`, `start` (làm hỏng dev server User đang mở). Kiểm kiểu bằng lệnh typecheck ở mục 6.
 7. ❌ **KHÔNG SỬA FILE ĐIỀU PHỐI.**
-   - Không sửa `docs/tasks/*`, `docs/README.md`, `CLAUDE.md`, `DEV.md`, phần nạp rules trong `AGENTS.md`.
+   - Không sửa `docs/tasks/*`, `docs/task-history.md`, `CLAUDE.md`, `DEV.md`, phần nạp rules trong `AGENTS.md`.
    - Trong slot của mình chỉ được đổi dòng `Status` và thêm mục "Kết quả của Dev" / "Ghi chú của Dev" ở cuối file. Không sửa phần đặc tả.
 8. 🔒 **GIT.**
    - **Dev không commit.** Claude (QA) tự commit ngay khi nghiệm thu PASS.
