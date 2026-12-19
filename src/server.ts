@@ -17,6 +17,7 @@ const hooks = new Map<Agent, Hook>();
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 const stateClients = new Set<WebSocket>();
 const controlPaths = new Set(['/approve', '/auto', '/resend', '/idle']);
+const injectDelay: Record<Agent, number> = { codex: 1000, claude: 200 };
 const slotPath = resolve(process.cwd(), 'justdoit.md');
 const log: { at: number; message: string }[] = [];
 let orchestration = initialState();
@@ -71,7 +72,7 @@ function dispatch(event: Parameters<typeof step>[1]): void {
     try {
       const session = sessions.get(action.agent);
       if (!session) throw new Error('Terminal chưa kết nối.');
-      inject(session.terminal, action.text);
+      inject(session.terminal, action.text, injectDelay[action.agent]);
       const label = action.agent === 'codex' ? 'Codex' : 'Claude';
       const verb = event.type === 'resend' ? 'Gửi lại' : 'Gửi';
       record(event.now, `${verb} lời nhắc cho ${label}.`);
@@ -187,14 +188,14 @@ const server = createServer(async (request, response) => {
 
       const body = await readBody(request);
       if (!body) return send(400, 'Cần nội dung JSON hợp lệ.');
-      const { agent, text, event } = body;
+      const { agent, text, event, detail } = body;
       if (!isAgent(agent)) return send(400, 'Agent không hợp lệ.');
       const session = sessions.get(agent);
       if (request.url === '/inject') {
         if (typeof text !== 'string' || /[\r\n]/.test(text)) return send(400, 'Chỉ gửi được một dòng.');
         if (!session) return send(409, 'Terminal chưa kết nối.');
         try {
-          inject(session.terminal, text);
+          inject(session.terminal, text, injectDelay[agent]);
         } catch (error) {
           return send(409, error instanceof Error ? error.message : 'Không gửi được dòng.');
         }
@@ -206,7 +207,9 @@ const server = createServer(async (request, response) => {
         const now = Date.now();
         const hook: Hook = { type: 'hook', event, at: new Date(now).toISOString() };
         hooks.set(agent, hook);
-        console.log(hook.at, agent, event);
+        const detailLog = typeof detail === 'string' ? detail.slice(0, 300)
+          .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, ' ') : '';
+        console.log(hook.at, agent, event, ...(detailLog ? [detailLog] : []));
         if (session) broadcast(session.clients, JSON.stringify(hook));
         dispatch({ type: 'hook', agent, event, now, slot: readSlot() });
       }

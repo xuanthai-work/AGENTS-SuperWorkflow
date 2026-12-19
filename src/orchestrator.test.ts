@@ -59,12 +59,18 @@ test('approval waits with auto off and until the terminal opens', () => {
   const start = step(initialState(), { type: 'approve', task: 'TASK-002', slot: approved, now: 0 });
   assert.equal(start.state.auto, false);
   assert.deepEqual(start.actions, []);
+  assert.equal(controls(start.state).approvalHint, 'Đã duyệt. Bật "Tự động" để gửi.');
+  assert.equal(controls(start.state).warning, null);
   const enabled = step(start.state, { type: 'auto', on: true, now: 1 });
   assert.deepEqual(enabled.actions, []);
+  assert.equal(controls(enabled.state).approvalHint, null);
   const opened = step(enabled.state, { type: 'terminal', agent: 'codex', open: true, now: 2 });
   assert.equal(opened.actions[0]?.type, 'inject');
   const other = step(start.state, { type: 'tick', now: 2, slot: { ...approved, task: 'OTHER' } });
   assert.equal(controls(other.state).approved, false);
+  assert.equal(controls(other.state).approvalHint, null);
+  const paused = step(opened.state, { type: 'auto', on: false, now: 3 });
+  assert.equal(controls(paused.state).approvalHint, null);
 });
 
 test('deduplicates every tuple across rereads and status changes', () => {
@@ -149,18 +155,53 @@ test('Claude prompt acknowledges receipt and keeps Claude busy', () => {
   assert.deepEqual(step(prompt.state, { type: 'tick', now: 15_000 }).actions, []);
 });
 
-test('Codex stop warns only if the slot still has the same APPROVED round', () => {
+test('Codex stop leaves an unacknowledged prompt busy until the deadline', () => {
   const sent = step(ready(), { type: 'tick', slot: approved, now: 0 });
   const stopped = step(sent.state, { type: 'hook', event: 'stop', agent: 'codex', now: 1000 });
-  assert.equal(stopped.actions[0]?.type, 'warning');
-  assert.equal(controls(stopped.state).canResend, true);
-  const unreadable = step(sent.state, { type: 'hook', event: 'stop', agent: 'codex', slot: null, now: 1000 });
-  assert.deepEqual(unreadable.actions, []);
-  const readAgain = step(unreadable.state, { type: 'tick', slot: approved, now: 2000 });
-  assert.equal(readAgain.actions[0]?.type, 'warning');
-  const reviewed = step(sent.state, { type: 'hook', event: 'stop', agent: 'codex', slot: done, now: 1000 });
-  assert.equal(reviewed.actions[0]?.type, 'inject');
-  assert.equal(reviewed.state.attempt?.work.agent, 'claude');
+  assert.deepEqual(stopped.actions, []);
+  assert.equal(stopped.state.terminals.codex.busy, true);
+  assert.equal(controls(stopped.state).canResend, false);
+  const early = step(stopped.state, { type: 'tick', now: 119_999 });
+  assert.deepEqual(early.actions, []);
+  assert.equal(early.state.terminals.codex.busy, true);
+  const expired = step(early.state, { type: 'tick', now: 120_000 });
+  assert.equal(expired.actions[0]?.type, 'warning');
+  assert.equal(expired.state.terminals.codex.busy, false);
+  assert.equal(controls(expired.state).canResend, true);
+  assert.deepEqual(step(expired.state, { type: 'resend', now: 120_001 }).actions, sent.actions);
+});
+
+test('a temporarily unreadable slot does not turn a Codex stop into a warning', () => {
+  const sent = step(ready(), { type: 'tick', slot: approved, now: 0 });
+  const stopped = step(sent.state, { type: 'hook', event: 'stop', agent: 'codex', slot: null, now: 1000 });
+  const readAgain = step(stopped.state, { type: 'tick', slot: approved, now: 2000 });
+  assert.deepEqual(readAgain.actions, []);
+  assert.equal(readAgain.state.terminals.codex.busy, true);
+});
+
+for (const status of ['DONE', 'FAILED', 'IN_PROGRESS']) {
+  test(`Codex acknowledges ${status} after an early stop`, () => {
+    const sent = step(ready(), { type: 'tick', slot: approved, now: 0 });
+    const stopped = step(sent.state, { type: 'hook', event: 'stop', agent: 'codex', now: 1000 });
+    const acked = step(stopped.state, { type: 'tick', slot: { ...approved, status }, now: 2000 });
+    assert.equal(acked.state.terminals.codex.busy, status === 'IN_PROGRESS');
+    if (status === 'DONE') {
+      assert.deepEqual(acked.actions.map(({ type }) => type), ['inject']);
+      assert.equal(acked.state.attempt?.work.agent, 'claude');
+    } else {
+      assert.equal(acked.state.attempt, null);
+    }
+    const finished = step(acked.state, { type: 'hook', event: 'stop', agent: 'codex', now: 3000 });
+    assert.equal(finished.state.terminals.codex.busy, false);
+  });
+}
+
+test('Codex stays busy when the slot finishes before any stop', () => {
+  const sent = step(ready(), { type: 'tick', slot: approved, now: 0 });
+  const acked = step(sent.state, { type: 'tick', slot: done, now: 1000 });
+  assert.equal(acked.state.terminals.codex.busy, true);
+  const stopped = step(acked.state, { type: 'hook', event: 'stop', agent: 'codex', now: 2000 });
+  assert.equal(stopped.state.terminals.codex.busy, false);
 });
 
 test('replacing a closed terminal requires re-enabling auto', () => {

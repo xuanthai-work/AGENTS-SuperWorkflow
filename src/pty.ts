@@ -18,7 +18,7 @@ export function spawnAgent(agent: Agent, cwd: string): IPty {
   }
 
   const args = agent === 'codex'
-    ? ['--no-daemon', '-c', "notify=['node','scripts/notify.mjs']"]
+    ? ['--no-daemon', '-c', "notify=['node','scripts/notify.mjs']", '-c', 'disable_paste_burst=true']
     : [];
   const options = { cwd, env, cols: 80, rows: 24 };
   if (extname(executable).toLowerCase() === '.cmd') {
@@ -29,7 +29,7 @@ export function spawnAgent(agent: Agent, cwd: string): IPty {
   return pty.spawn(executable, args, options);
 }
 
-export function inject(terminal: IPty, text: string): void {
+export function inject(terminal: IPty, text: string, delayMs = 200): void {
   if (/[\r\n]/.test(text)) throw new Error('Chỉ gửi được một dòng.');
   if (injecting.has(terminal)) throw new Error('Đang gửi dòng trước.');
 
@@ -41,5 +41,5 @@ export function inject(terminal: IPty, text: string): void {
     listener.dispose();
     injecting.delete(terminal);
     if (!exited) terminal.write('\r');
-  }, 200);
+  }, delayMs);
 }

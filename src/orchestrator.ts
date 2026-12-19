@@ -13,7 +13,7 @@ export function parseSlot(text: string): Slot | null {
 }
 
 type Work = { key: string; agent: Agent; text: string };
-type Attempt = { work: Work; deadline: number | null; stopped: boolean };
+type Attempt = { work: Work; deadline: number | null; earlyStop?: true };
 type Terminal = { open: boolean; busy: boolean };
 
 type State = {
@@ -68,6 +68,9 @@ export function controls(state: State) {
     ? (work.agent === 'codex' ? 'Duyệt & giao Codex' : 'Duyệt & giao nghiệm thu')
     : null;
   const retry = !!work && attempt?.work.key === work.key && attempt.deadline === null;
+  const approvalHint = work && approved && !state.auto && !state.sent.has(work.key)
+    ? 'Đã duyệt. Bật "Tự động" để gửi.'
+    : null;
   const terminal = work && state.terminals[work.agent];
   const waiting = work && approved && state.auto && terminal?.open && terminal.busy &&
     !state.sent.has(work.key) && (!attempt || attempt.deadline === null) ? work.agent : null;
@@ -81,7 +84,7 @@ export function controls(state: State) {
     warning = `${label} chưa nhận lời nhắc, kiểm tra khung terminal`;
   }
   return {
-    approve, approved, warning, retry, waiting,
+    approve, approved, approvalHint, warning, retry, waiting,
     canResend: retry && state.auto && !!work && state.terminals[work.agent].open,
   };
 }
@@ -94,7 +97,13 @@ export function step(state: State, event: Event): { state: State; actions: Actio
   };
   const work = workFor(next.slot);
   // A readable slot that has moved on invalidates the old attempt, including a late Codex acknowledgment.
-  if (next.slot && next.attempt?.work.key !== work?.key) next.attempt = null;
+  if (next.slot && next.attempt && next.attempt.work.key !== work?.key) {
+    if (next.attempt.earlyStop && (next.slot.status === 'DONE' || next.slot.status === 'FAILED') &&
+      workFor({ ...next.slot, status: 'APPROVED' })?.key === next.attempt.work.key) {
+      setTerminal('codex', { ...next.terminals.codex, busy: false });
+    }
+    next.attempt = null;
+  }
 
   switch (event.type) {
     case 'approve':
@@ -116,12 +125,14 @@ export function step(state: State, event: Event): { state: State; actions: Actio
       break;
     case 'hook':
       if (event.event === 'notification' || !next.terminals[event.agent].open) break;
+      if (event.agent === 'codex' && event.event === 'stop' &&
+        next.attempt?.work.agent === 'codex' && next.attempt.deadline !== null) {
+        next.attempt = { ...next.attempt, earlyStop: true };
+        break;
+      }
       setTerminal(event.agent, { open: true, busy: event.event === 'prompt' });
-      if (!next.attempt || next.attempt.work.agent !== event.agent) break;
-      if (event.agent === 'claude' && event.event === 'prompt') {
+      if (event.agent === 'claude' && event.event === 'prompt' && next.attempt?.work.agent === 'claude') {
         next.attempt = null;
-      } else if (event.agent === 'codex' && event.event === 'stop') {
-        next.attempt = { ...next.attempt, stopped: true };
       }
       break;
     case 'injectFailed':
@@ -134,9 +145,11 @@ export function step(state: State, event: Event): { state: State; actions: Actio
   }
 
   const attempt = next.attempt;
-  if (attempt && attempt.deadline !== null &&
-    (event.now >= attempt.deadline || (attempt.stopped && work?.key === attempt.work.key))) {
+  if (attempt && attempt.deadline !== null && event.now >= attempt.deadline) {
     next.attempt = { ...attempt, deadline: null };
+    if (attempt.work.agent === 'codex') {
+      setTerminal('codex', { ...next.terminals.codex, busy: false });
+    }
   }
 
   const { approved, canResend, warning } = controls(next);
@@ -147,9 +160,7 @@ export function step(state: State, event: Event): { state: State; actions: Actio
     (retry || (!next.terminals[work.agent].busy && !next.sent.has(work.key)))) {
     next.sent = new Set([...next.sent, work.key]);
     setTerminal(work.agent, { open: true, busy: true });
-    next.attempt = {
-      work, deadline: event.now + (work.agent === 'claude' ? 15_000 : 120_000), stopped: false,
-    };
+    next.attempt = { work, deadline: event.now + (work.agent === 'claude' ? 15_000 : 120_000) };
     actions.push({ type: 'inject', ...work });
   }
   return { state: next, actions };

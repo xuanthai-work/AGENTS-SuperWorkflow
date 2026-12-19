@@ -3,6 +3,7 @@ const main = document.querySelector('main');
 const slot = document.querySelector('#slot');
 const auto = document.querySelector('#auto');
 const approve = document.querySelector('#approve');
+const approvalHint = document.querySelector('#approval-hint');
 const resend = document.querySelector('#resend');
 const waiting = document.querySelector('#waiting');
 const idle = document.querySelector('#idle');
@@ -34,6 +35,8 @@ function renderControls() {
   auto.disabled = !state || posting;
   approve.hidden = !state?.approve;
   approve.disabled = posting;
+  const approvalText = state?.approvalHint ?? '';
+  if (approvalHint.textContent !== approvalText) approvalHint.textContent = approvalText;
   resend.hidden = !state?.retry;
   resend.disabled = posting || !state?.canResend;
   const agent = state?.waiting;
