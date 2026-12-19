@@ -5,7 +5,8 @@
   "packageManager": "pnpm@10.32.1",
   "scripts": {
     "start": "node src/server.ts",
-    "test": "node --test src/pty.test.ts src/orchestrator.test.ts"
+    "status": "node src/status.ts",
+    "test": "node --test src/pty.test.ts src/orchestrator.test.ts src/status.test.ts"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",
